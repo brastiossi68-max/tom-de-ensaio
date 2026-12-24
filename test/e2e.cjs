@@ -35,6 +35,7 @@ const cases = {
     const s = await open('d', 're-baixo'), { p } = s; await p.click('#tab-afinador'); await p.selectOption('#inst', 'violao'); await p.click('#t-go'); await p.waitForTimeout(2500);
     assert.match(await T(p, '#t-hint'), /Ré: baixa, aperte/); assert.match(await T(p, '#t-num'), /−(19|20|21) cents/); await s.shot('afinador-baixo'); await p.click('#t-go');
     s.swap('la-afinado'); await p.click('#t-go'); await p.waitForTimeout(2500); assert.match(await T(p, '#t-hint'), /Lá: afinada/); await s.shot('afinador-ok');
+    await p.click('#t-go'); s.swap('mi-fraco'); await p.click('#t-go'); await p.waitForTimeout(2500); assert.match(await T(p, '#t-hint'), /Mi: afinada/);
     for (let i = 0; i < 12; i++) await p.click('#a4up'); assert.equal(await T(p, '#a4'), '450 Hz'); await p.reload(); await p.click('#tab-afinador'); assert.equal(await T(p, '#a4'), '450 Hz');
     await p.setViewportSize({ width: 320, height: 568 }); assert.ok(await wide(p) <= 0); return s;
   },

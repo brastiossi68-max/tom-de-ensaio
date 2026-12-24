@@ -4,7 +4,7 @@ import { chords, compare, distance, keyName, keySymbol, mod12, noteIn, notePt, s
 import type { Key } from './music.ts';
 import { Mic } from './mic.ts';
 import type { MicProblem } from './mic.ts';
-import { detectPitch, nearest, TUNINGS } from './tuner.ts';
+import { detectPitch, nearest, range, TUNINGS, windowSize } from './tuner.ts';
 import type { Instrument } from './tuner.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -123,7 +123,7 @@ function setupTuner() {
   $('strings').innerHTML = strings.map(m => `<span data-m="${m}">${noteIn(m % 12, C)}</span>`).join(''); recent = [];
 }
 function pitch(f: number | null) {
-  if (!f) { if (++quiet > 12) { recent = []; idleTuner('Toque uma corda por vez.'); } return; }
+  if (!f) { if (++quiet > 30) { recent = []; idleTuner('Toque uma corda por vez.'); } return; }
   quiet = 0;
   if (recent.length && Math.abs(12 * Math.log2(f / recent[recent.length - 1])) > .8) recent = [];
   recent.push(f); if (recent.length > 5) recent.shift(); if (recent.length < 2) return;
@@ -137,7 +137,7 @@ function pitch(f: number | null) {
 function stopTuner() { mic.stop(); tuning = false; text('t-go', 'Começar a afinar'); idleTuner('Toque uma corda por vez.'); }
 async function startTuner() {
   tuning = true; quiet = 0; recent = []; show('t-warn', false); text('t-go', 'Parar');
-  await mic.start(80, rate => ({ size: rate > 60000 ? 8192 : 4096, frame: x => pitch(detectPitch(x, rate)) }));
+  await mic.start(80, rate => ({ size: windowSize(rate), frame: x => pitch(detectPitch(x, rate, ...range(inst.value as Instrument))) }));
 }
 
 // ---------- Ligações ----------
