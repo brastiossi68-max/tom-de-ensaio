@@ -55,14 +55,17 @@ uso pelo navegador. O resto deste documento é proposta.)
   avisa que o modo difere, sem calcular a distância.
 - Só compara resultados que tenham saído do "ainda não sei".
 
-## Etapa 2 (depois): buscar a original pelo nome
+## Etapa 2: buscar a original pelo nome
 
 - Consulta uma base de tons, como o GetSongBPM, e preenche "Original" com o
   aviso "segundo a base". Botão "Ouvir no Spotify" abre a música lá.
 - Motivo de não usar o Spotify para o tom: o dado foi descontinuado em
   novembro de 2024 para apps novos.
-- Exige internet, chave de acesso e um pequeno servidor para guardá-la.
-  Conferir as regras de uso da base antes de construir.
+- Exige internet e chave de acesso gratuita. Sem servidor: a API aceita chamadas
+  do navegador (conferido em 2026-12-24). A chave não entra no código público:
+  vai no link particular da banda (#chave=...) e fica guardada em cada aparelho.
+- Regras da base: link visível para GetSongBPM.com é obrigatório, senão a conta é
+  suspensa; limite de 3000 buscas por hora.
 
 ## Tela 2: Afinador
 

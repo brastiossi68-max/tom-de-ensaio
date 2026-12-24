@@ -31,6 +31,23 @@ const cases = {
   },
   async 'só bateria'() { const s = await open('b', 'bateria'); await s.p.click('#listen-band'); await s.p.waitForTimeout(15500); assert.match(await T(s.p, '#status'), /Só ouço bateria/); await s.p.click('#stop'); assert.equal(await T(s.p, '#name'), 'Ainda não sei'); await s.shot('bateria'); return s; },
   async 'microfone negado'() { const s = await open('c', 'sol', false); await s.p.click('#listen-band'); await s.p.waitForTimeout(800); assert.match(await T(s.p, '#warn'), /bloqueado/); assert.ok(await s.p.isVisible('#listen-band')); await s.shot('negado'); await s.p.click('#tab-afinador'); await s.p.click('#t-go'); await s.p.waitForTimeout(500); assert.match(await T(s.p, '#t-warn'), /bloqueado/); return s; },
+  async 'busca pelo nome (base simulada)'() {
+    const s = await open('e', 'sol'), { p, c } = s; let mode = 'ok', last = '';
+    await c.route('https://api.getsong.co/**', r => { last = r.request().url(); if (mode === 'offline') return r.abort(); const h = { 'access-control-allow-origin': '*', 'content-type': 'text/html' };
+      return r.fulfill(mode === 'vazio' ? { headers: h, body: '{"search":{"error":"no result"}}' } : { headers: h, body: JSON.stringify({ search: [
+        { title: 'Tempo <b>Perdido</b>', key_of: 'A', uri: 'https://getsongbpm.com/song/x/1', artist: { name: 'Banda Teste' } }, { title: 'Sem tom', key_of: '', artist: {} }, { title: 'Outra versão', key_of: 'F♯m', uri: '', artist: { name: 'Outro' } }] }) }); });
+    assert.ok(await p.isVisible('.credit a[href="https://getsongbpm.com"]'));
+    await p.click('#find summary'); await p.fill('#api-key', 'chave1'); await p.click('#key-form button');
+    await p.fill('#song', 'Tempo Perdido'); await p.fill('#artist', 'Banda Teste'); await p.click('#find-go'); await p.waitForSelector('#songs button');
+    assert.equal(await p.locator('#songs button').count(), 2); assert.match(await T(p, '#songs li:first-child'), /<b>Perdido<\/b>/); assert.match(last, /api_key=chave1.*type=both/); await s.shot('busca');
+    await p.click('#songs li:first-child button'); assert.equal(await T(p, '#symbol'), 'A'); assert.match(await T(p, '#base-song'), /pode haver erro/); assert.match(await p.getAttribute('#base-spotify', 'href'), /^https:\/\/open\.spotify\.com\/search\/Tempo/); await s.shot('base');
+    await p.click('#listen-band'); await p.waitForTimeout(12500); await p.click('#stop'); assert.equal(await T(p, '#compare'), 'Vocês estão 1 tom abaixo da original.');
+    await p.click('#find summary'); mode = 'vazio'; await p.click('#find-go'); await p.waitForTimeout(300); assert.match(await T(p, '#find-status'), /Não achei/);
+    await p.setViewportSize({ width: 320, height: 600 }); assert.ok(await wide(p) <= 0);
+    await p.click('#drop-key'); assert.ok(await p.isVisible('#key-form'));
+    const q = await c.newPage(); await q.goto(p.url().split('#')[0] + '#chave=daBanda'); await q.click('#find summary'); assert.ok(await q.isVisible('#find-form'));
+    return s;
+  },
   async 'afinador'() {
     const s = await open('d', 're-baixo'), { p } = s; await p.click('#tab-afinador'); await p.selectOption('#inst', 'violao'); await p.click('#t-go'); await p.waitForTimeout(2500);
     assert.match(await T(p, '#t-hint'), /Ré: baixa, aperte/); assert.match(await T(p, '#t-num'), /−(19|20|21) cents/); await s.shot('afinador-baixo'); await p.click('#t-go');

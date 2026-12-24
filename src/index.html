@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tom de Ensaio</title>
 <meta name="description" content="Ouve a banda, diz o tom e mostra por quê. Também afina.">
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="noindex">
 <meta name="theme-color" content="#2a0c19">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
@@ -29,6 +29,10 @@
       <p id="second"></p>
       <p id="reason"></p>
     </div>
+    <div id="from-base" hidden>
+      <p id="base-song"></p>
+      <p id="base-links"><a id="base-spotify" target="_blank" rel="noopener">Ouvir no Spotify</a><a id="base-page" target="_blank" rel="noopener">Ver no GetSongBPM</a></p>
+    </div>
     <div class="slots" id="slots" hidden>
       <button id="slot-band"><small>Banda</small><strong></strong></button>
       <button id="slot-original"><small>Original</small><strong></strong></button>
@@ -40,6 +44,23 @@
       <label><input type="checkbox" id="halfstep"> Afinamos meio tom abaixo</label>
       <p id="shape" hidden></p>
     </div>
+    <details id="find">
+      <summary>Buscar a original pelo nome</summary>
+      <form id="key-form">
+        <p>A busca precisa da chave gratuita do GetSongBPM. Quem abrir o link particular da banda já entra com ela.</p>
+        <label for="api-key">Chave de acesso</label><input id="api-key" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button>Guardar chave</button>
+      </form>
+      <form id="find-form" hidden>
+        <label for="song">Música</label><input id="song" type="search" enterkeyhint="search" autocomplete="off" required>
+        <label for="artist">Artista (ajuda a achar a versão certa)</label><input id="artist" autocomplete="off" enterkeyhint="search">
+        <button id="find-go">Buscar</button>
+      </form>
+      <p id="find-status" role="status" hidden></p>
+      <ul id="songs"></ul>
+      <p id="key-tools" hidden><button id="copy-link">Copiar link da banda</button><button id="drop-key">Trocar chave</button></p>
+    </details>
+    <p class="credit">Tons das gravações: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM</a></p>
   </section>
   <footer><button id="listen-band" class="go">Ouvir a banda</button><button id="listen-original">Ouvir a original</button><button id="stop" class="go" hidden>Parar</button></footer>
 </main>

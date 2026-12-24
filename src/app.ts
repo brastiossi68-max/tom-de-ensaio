@@ -6,6 +6,8 @@ import { Mic } from './mic.ts';
 import type { MicProblem } from './mic.ts';
 import { detectPitch, nearest, range, TUNINGS, windowSize } from './tuner.ts';
 import type { Instrument } from './tuner.ts';
+import { keyFromHash, search } from './search.ts';
+import type { Song } from './search.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => { $(id).hidden = !on; };
@@ -24,6 +26,7 @@ const mic = new Mic();
 // ---------- Tom ----------
 type Slot = 'band' | 'original';
 const results: Record<Slot, KeyResult | null> = { band: null, original: null };
+let base: Song | null = null;   // música da base que ocupa a original; null se ela foi ouvida
 let view: Slot = 'band', listening: Slot | null = null, shift = 0, elapsed = 0, level = 0;
 const CONF = { nenhuma: [0, ''], baixa: [1, 'Certeza baixa'], media: [2, 'Certeza média'], alta: [3, 'Certeza alta'] } as const;
 const C: Key = { tonic: 0, mode: 'major' };
@@ -66,7 +69,13 @@ function render() {
   text('name', key ? keyName(key) : listening ? 'Ouvindo…' : r ? 'Ainda não sei' : 'Qual é o tom?');
   const st = status(r); text('status', st); show('status', !!st);
   show('meter', !!listening); $('level').style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(level + 1e-6) / 3))})`;
-  show('verdict', !!key);
+  const fromBase = view === 'original' && !!base && !!key;
+  show('verdict', !!key && !fromBase); show('from-base', fromBase);
+  if (fromBase) {
+    text('base-song', `${base!.title}${base!.artist ? `, ${base!.artist}` : ''}. Tom segundo o GetSongBPM: pode haver erro ou ser de outra versão. Na dúvida, ouça a original.`);
+    $<HTMLAnchorElement>('base-spotify').href = 'https://open.spotify.com/search/' + encodeURIComponent(`${base!.title} ${base!.artist}`.trim());
+    show('base-page', !!base!.uri); if (base!.uri) $<HTMLAnchorElement>('base-page').href = base!.uri;
+  }
   if (r && key) {
     const [n, label] = CONF[r.confidence];
     text('sure', label); [...$('bars').children].forEach((b, i) => b.classList.toggle('on', i < n));
@@ -83,7 +92,7 @@ function render() {
   }
   const both = !!(results.band?.key && results.original?.key); show('compare', both);
   if (both) text('compare', compare(results.band!.key!, results.original!.key!));
-  show('play', !!key && !listening);
+  show('play', !!key && !listening); show('find', !listening);
   if (key) {
     const k = transpose(key, shift), half = $<HTMLInputElement>('halfstep').checked, fret = half ? transpose(k, 1) : k;
     text('shift', shift ? `${keyName(k)} (${distance(Math.abs(shift))} ${shift > 0 ? 'acima' : 'abaixo'})` : 'Mudar o tom');
@@ -91,11 +100,11 @@ function render() {
     show('shape', half); text('shape', `Soa ${keyName(k)}, mas vocês tocam como ${keyName(fret)}. Os acordes acima são os que vocês fazem.`);
   }
   show('listen-band', !listening); show('listen-original', !listening); show('stop', !!listening);
-  text('listen-band', results.band ? 'Ouvir a banda de novo' : 'Ouvir a banda'); text('listen-original', results.original ? 'Ouvir a original de novo' : 'Ouvir a original');
+  text('listen-band', results.band ? 'Ouvir a banda de novo' : 'Ouvir a banda'); text('listen-original', results.original && !base ? 'Ouvir a original de novo' : 'Ouvir a original');
 }
 let problem = '';
 async function listen(slot: Slot) {
-  problem = ''; view = listening = slot; shift = elapsed = level = 0; const before = results[slot]; results[slot] = null; render();
+  problem = ''; view = listening = slot; shift = elapsed = level = 0; const before = results[slot], song = base; results[slot] = null; if (slot === 'original') base = null; render();
   const ok = await mic.start(170, rate => {
     const engine = new KeyEngine(rate);
     results[slot] = engine.result();
@@ -104,10 +113,42 @@ async function listen(slot: Slot) {
       engine.push(x, dt); results[slot] = engine.result(); render();
     } };
   });
-  if (!ok && !results[slot]) results[slot] = before;   // não perde o resultado anterior se o microfone falhar
+  if (!ok && !results[slot]) { results[slot] = before; base = song; }   // não perde o resultado anterior se o microfone falhar
   render();
 }
 function stopKey() { mic.stop(); listening = null; render(); }
+
+// ---------- Busca da original pelo nome ----------
+let apiKey = keyFromHash(location.hash) || saved('chave') || '', asked = 0;
+if (apiKey) save('chave', apiKey);
+function findStatus(t: string) { text('find-status', t); show('find-status', !!t); }
+function setupFind() { show('key-form', !apiKey); show('find-form', !!apiKey); show('key-tools', !!apiKey); }
+function pick(s: Song) {
+  base = s; problem = ''; shift = 0; view = 'original';
+  results.original = { key: s.key, second: null, confidence: 'nenhuma', reason: '', heard: 0, notes: Array(12).fill(0), bass: Array(12).fill(0), tuningCents: 0, changedTo: null, clipping: false };
+  $('songs').replaceChildren(); findStatus(''); $<HTMLDetailsElement>('find').open = false; render();
+  $('ring').scrollIntoView({ block: 'center' });
+}
+async function find() {
+  const title = $<HTMLInputElement>('song').value.trim(), artist = $<HTMLInputElement>('artist').value.trim(), me = ++asked;
+  if (!title) return;
+  document.activeElement instanceof HTMLElement && document.activeElement.blur();   // recolhe o teclado
+  $('songs').replaceChildren(); findStatus('Buscando…');
+  try {
+    const songs = await search(title, artist, apiKey);
+    if (me !== asked) return;   // já fizeram outra busca
+    findStatus(songs.length ? 'Toque na versão certa.' : 'Não achei essa música com tom na base. Confira o nome, tente sem o artista ou use "Ouvir a original".');
+    $('songs').replaceChildren(...songs.slice(0, 12).map(s => {
+      const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), k = document.createElement('strong'), by = document.createElement('small');
+      name.textContent = s.title; k.textContent = keySymbol(s.key); by.textContent = s.artist; b.append(name, k, by); b.addEventListener('click', () => pick(s)); li.append(b); return li;
+    }));
+    $('find-status').scrollIntoView({ block: 'start' });
+  } catch (e) { if (me === asked) findStatus((e as Error).message); }
+}
+async function copyLink() {
+  const link = `${location.origin}${location.pathname}#chave=${encodeURIComponent(apiKey)}`;
+  try { await navigator.clipboard.writeText(link); findStatus('Link copiado. Envie só para a banda: ele leva a chave junto.'); } catch { findStatus(`Copie este link e envie só para a banda: ${link}`); }
+}
 
 // ---------- Afinador ----------
 let a4 = Math.min(450, Math.max(430, Number(saved('a4')) || 440)), tuning = false, recent: number[] = [], quiet = 0;
@@ -162,5 +203,10 @@ inst.addEventListener('change', () => { save('inst', inst.value); setupTuner(); 
 const setA4 = (d: number) => { a4 = Math.min(450, Math.max(430, a4 + d)); save('a4', String(a4)); setupTuner(); };
 click('a4down', () => setA4(-1)); click('a4up', () => setA4(1));
 document.addEventListener('visibilitychange', () => void mic.keepAwake());
-setupTuner(); tab('tom');
+$('key-form').addEventListener('submit', e => { e.preventDefault(); apiKey = $<HTMLInputElement>('api-key').value.trim(); if (apiKey) { save('chave', apiKey); findStatus('Chave guardada neste aparelho.'); setupFind(); } });
+$('find-form').addEventListener('submit', e => { e.preventDefault(); void find(); });
+click('copy-link', () => void copyLink());
+click('drop-key', () => { asked++; apiKey = ''; save('chave', ''); history.replaceState(null, '', location.pathname); $('songs').replaceChildren(); findStatus(''); setupFind(); });
+addEventListener('hashchange', () => { const k = keyFromHash(location.hash); if (k) { apiKey = k; save('chave', k); setupFind(); } });
+setupFind(); setupTuner(); tab('tom');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
