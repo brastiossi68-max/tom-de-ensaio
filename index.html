@@ -589,33 +589,100 @@ var TUNINGS = {
   ukulele: { label: "Ukulele", strings: [67, 60, 64, 69] },
   cavaquinho: { label: "Cavaquinho", strings: [62, 67, 71, 74] }
 };
-var MIN_HZ = 30;
-var MAX_HZ2 = 1500;
-function detectPitch(x, rate) {
-  const maxLag = Math.min(Math.ceil(rate / MIN_HZ), Math.floor(x.length / 2) - 1), w = x.length - maxLag - 1;
+var windowSize = (rate) => 2 ** Math.round(Math.log2(rate * 0.17));
+function range(inst2) {
+  const s = TUNINGS[inst2].strings;
+  return s.length ? [midiHz(Math.min(...s) - 4, 440), midiHz(Math.max(...s) + 5, 440)] : [30, 1500];
+}
+var decimators = /* @__PURE__ */ new Map();
+function detectPitch(input, inputRate, minHz = 30, maxHz = 1500) {
+  const factor = Math.max(1, Math.round(inputRate / 12e3)), rate = inputRate / factor;
+  if (!decimators.has(factor)) decimators.set(factor, makeDecimator(factor));
+  const raw = decimators.get(factor)(input).slice();
+  if (minHz > 62) for (const hum of [60, 50]) removeTone(raw, hum / rate);
+  const x = highpass(raw, minHz * 0.9 / rate);
   let energy = 0;
   for (const v of x) energy += v * v;
-  if (Math.sqrt(energy / x.length) < 2e-3) return null;
+  if (Math.sqrt(energy / x.length) < 1e-4) return null;
+  const maxLag = Math.min(Math.ceil(rate / minHz) + 1, x.length >> 1), w = x.length - maxLag;
   const d = new Float32Array(maxLag + 1);
   d[0] = 1;
-  let run = 0;
-  for (let lag = 1; lag <= maxLag; lag++) {
-    let s = 0;
-    for (let i = 0; i < w; i++) {
-      const e = x[i] - x[i + lag];
-      s += e * e;
-    }
+  for (let lag = 1, run = 0; lag <= maxLag; lag++) {
+    const s = differ(x, lag, w);
     run += s;
     d[lag] = run ? s * lag / run : 1;
   }
-  const minLag = Math.max(2, Math.floor(rate / MAX_HZ2));
-  for (let lag = minLag; lag < maxLag; lag++) {
-    if (d[lag] >= 0.12) continue;
+  const from = Math.max(2, Math.floor(rate / maxHz));
+  let best = 0;
+  for (let lag = from; lag < maxLag && !best; lag++) if (d[lag] < 0.12) {
     while (lag + 1 < maxLag && d[lag + 1] < d[lag]) lag++;
-    const a = d[lag - 1], b = d[lag], c = d[lag + 1], q = a - 2 * b + c, f = rate / (lag + (q ? 0.5 * (a - c) / q : 0));
-    return lowHarmonics(x, rate, f) ? f : null;
+    best = lag;
   }
-  return null;
+  if (!best) {
+    let min = 0.5;
+    for (let lag = from; lag < maxLag; lag++) if (d[lag] < min) min = d[lag];
+    if (min >= 0.5) return null;
+    for (let lag = from; lag < maxLag && !best; lag++) if (d[lag] <= min + 0.06 && d[lag] <= d[lag - 1] && d[lag] <= d[lag + 1]) best = lag;
+    if (!best) return null;
+  }
+  let period = vertex(d[best - 1], d[best], d[best + 1], best);
+  for (let k = 2; k * period < x.length * 0.5; k *= 2) {
+    const guess = Math.round(k * period), span = Math.max(1, Math.min(3, Math.floor(period / 4))), n = x.length - guess - span - 1;
+    let at = guess, low = Infinity;
+    for (let l = guess - span; l <= guess + span; l++) {
+      const v = differ(x, l, n);
+      if (v < low) {
+        low = v;
+        at = l;
+      }
+    }
+    period = vertex(differ(x, at - 1, n), low, differ(x, at + 1, n), at) / k;
+  }
+  const f = rate / period;
+  return f >= minHz && f <= maxHz && lowHarmonics(x, rate, f) ? f : null;
+}
+function removeTone(x, freq) {
+  const w = 2 * Math.PI * freq;
+  let cc = 0, ss = 0, cs = 0, xc = 0, xs = 0;
+  for (let i = 0; i < x.length; i++) {
+    const c = Math.cos(w * i), s = Math.sin(w * i);
+    cc += c * c;
+    ss += s * s;
+    cs += c * s;
+    xc += x[i] * c;
+    xs += x[i] * s;
+  }
+  const det = cc * ss - cs * cs, a = (xc * ss - xs * cs) / det, b = (xs * cc - xc * cs) / det;
+  for (let i = 0; i < x.length; i++) x[i] -= a * Math.cos(w * i) + b * Math.sin(w * i);
+}
+function differ(x, lag, n) {
+  let s = 0;
+  for (let i = 0; i < n; i++) {
+    const e = x[i] - x[i + lag];
+    s += e * e;
+  }
+  return s;
+}
+function vertex(a, b, c, at) {
+  const q = a - 2 * b + c;
+  return q > 0 ? at + Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / q)) : at;
+}
+function highpass(x, fc) {
+  let y = x;
+  for (const q of [0.541, 1.307]) {
+    const w = 2 * Math.PI * fc, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al, b0 = (1 + c) / 2 / a0, a1 = -2 * c / a0, a2 = (1 - al) / a0, out = new Float32Array(x.length);
+    let x1 = y[0], x2 = y[0], y1 = 0, y2 = 0;
+    for (let i = 0; i < y.length; i++) {
+      const v = b0 * (y[i] - 2 * x1 + x2) - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = y[i];
+      y2 = y1;
+      y1 = v;
+      out[i] = v;
+    }
+    y = out;
+  }
+  return y;
 }
 function lowHarmonics(x, rate, f) {
   let low = 0, all = 0;
@@ -633,6 +700,7 @@ function lowHarmonics(x, rate, f) {
   }
   return low > all * 0.03;
 }
+var midiHz = (m, a42) => a42 * 2 ** ((m - 69) / 12);
 function nearest(f, a42, inst2) {
   const m = 69 + 12 * Math.log2(f / a42), s = TUNINGS[inst2].strings;
   const midi = s.length ? s.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a) : Math.round(m);
@@ -813,7 +881,7 @@ function setupTuner() {
 }
 function pitch(f) {
   if (!f) {
-    if (++quiet > 12) {
+    if (++quiet > 30) {
       recent = [];
       idleTuner("Toque uma corda por vez.");
     }
@@ -845,7 +913,7 @@ async function startTuner() {
   recent = [];
   show("t-warn", false);
   text("t-go", "Parar");
-  await mic.start(80, (rate) => ({ size: rate > 6e4 ? 8192 : 4096, frame: (x) => pitch(detectPitch(x, rate)) }));
+  await mic.start(80, (rate) => ({ size: windowSize(rate), frame: (x) => pitch(detectPitch(x, rate, ...range(inst.value))) }));
 }
 mic.onProblem = (p) => {
   if (tuning) {
