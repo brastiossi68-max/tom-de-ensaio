@@ -1,0 +1,16 @@
+{
+  "name": "tom-de-ensaio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

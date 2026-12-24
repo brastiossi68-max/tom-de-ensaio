@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tom de Ensaio</title>
+<meta name="description" content="Ouve a banda, diz o tom e mostra por quê. Também afina.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2a0c19">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>/*CSS*/</style>
+</head>
+<body>
+<nav aria-label="Telas"><button id="tab-tom" aria-controls="tom">Tom</button><button id="tab-afinador" aria-controls="afinador">Afinador</button></nav>
+
+<main id="tom">
+  <div class="ring">
+    <svg id="ring" viewBox="0 0 400 400" aria-hidden="true"></svg>
+    <div class="center"><b id="symbol"></b><h1 id="name" aria-live="polite">Qual é o tom?</h1></div>
+  </div>
+  <section class="info">
+    <div class="meter" id="meter" hidden><i id="level"></i></div>
+    <p id="status">Coloque o celular longe da bateria, toque no botão e deixem a música rolar.</p>
+    <p id="warn" class="warn" role="status" hidden></p>
+    <div id="verdict" hidden>
+      <p class="sure"><span id="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="sure"></span></p>
+      <p id="second"></p>
+      <p id="reason"></p>
+    </div>
+    <div class="slots" id="slots" hidden>
+      <button id="slot-band"><small>Banda</small><strong></strong></button>
+      <button id="slot-original"><small>Original</small><strong></strong></button>
+      <p id="compare" hidden></p>
+    </div>
+    <div id="play" hidden>
+      <div class="shift"><button id="down" aria-label="Descer meio tom">−</button><p id="shift" aria-live="polite"></p><button id="up" aria-label="Subir meio tom">+</button></div>
+      <ul id="chords" aria-label="Acordes do tom"></ul>
+      <label><input type="checkbox" id="halfstep"> Afinamos meio tom abaixo</label>
+      <p id="shape" hidden></p>
+    </div>
+  </section>
+  <footer><button id="listen-band" class="go">Ouvir a banda</button><button id="listen-original">Ouvir a original</button><button id="stop" class="go" hidden>Parar</button></footer>
+</main>
+
+<main id="afinador" hidden>
+  <div class="note"><b id="t-note">–</b><p id="t-hint" role="status">Toque uma corda por vez.</p></div>
+  <div class="scale" aria-hidden="true"><span class="ok"></span><i id="needle"></i></div>
+  <p id="t-num">&nbsp;</p>
+  <div class="strings" id="strings"></div>
+  <section class="info">
+    <label for="inst">Instrumento</label><select id="inst"></select>
+    <label for="a4">Lá de referência</label>
+    <div class="shift"><button id="a4down" aria-label="Diminuir a referência">−</button><output id="a4">440 Hz</output><button id="a4up" aria-label="Aumentar a referência">+</button></div>
+    <p id="t-warn" class="warn" role="status" hidden></p>
+  </section>
+  <footer><button id="t-go" class="go">Começar a afinar</button></footer>
+</main>
+<script type="module">/*JS*/</script>
+</body>
+</html>
